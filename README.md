@@ -72,19 +72,31 @@ npm run lint     # análise estática
 
 ## Build e Deploy
 
+### CI
+
+| Workflow | Quando | O que faz |
+|---|---|---|
+| [`ci.yml`](.github/workflows/ci.yml) | Pull requests e pushes em `develop` e `main` | ESLint, build da imagem (com `tsc` e `vite build`), smoke test e scan com Trivy. Vulnerabilidades CRITICAL com correção falham; HIGH são reportadas. Nada é publicado. |
+| [`release.yml`](.github/workflows/release.yml) | Tags `vX.Y.Z` | Após aprovação no environment `release`: build, smoke test, Trivy, SBOM SPDX, push como `ci-push`, assinatura keyless com cosign e attestation do SBOM ([ADR-0014](https://github.com/A1exsandro/cloud-native-lab/blob/main/docs/adr/0014-image-supply-chain.md)). |
+
 ### Docker
 
+Os valores `VITE_*` de produção são `ARG`s do `Dockerfile`. Eles são públicos, pois ficam no JavaScript enviado ao navegador: nunca coloque um segredo ali. A imagem não usa arquivos `.env`.
+
 ```bash
-docker build -t registry.nst.art.br/vocabulary-app:0.0.2 -f Dockerfile .
-docker push registry.nst.art.br/vocabulary-app:0.0.2
+docker build -t vocabulary-app:local .
+./scripts/smoke-test.sh vocabulary-app:local
 ```
 
-### Kubernetes
+Para outro ambiente, use `--build-arg VITE_BASE_URL_API=...`.
 
-Os manifests estão em `k8s/`:
-- `deployment.yaml`
-- `service.yaml`
-- `ingress.yaml`
+### Publicar uma versão
+
+1. Atualize a versão em `package.json` e `package-lock.json` por PR e faça o merge em `main`.
+2. Crie a tag com a mesma versão: `git tag -a vX.Y.Z -m "vocabulary-app X.Y.Z" && git push origin vX.Y.Z`.
+3. Aprove o job `release` no GitHub.
+
+O deploy é manual, pelo repositório [cloud-native-lab](https://github.com/A1exsandro/cloud-native-lab) (`platform/kubernetes`). Os arquivos em `k8s/` são antigos e não são usados no cluster.
 
 ## Fluxo de Navegação
 
