@@ -1,0 +1,52 @@
+# Pull request checks (my-vocabulary#2, cloud-native-lab ADR-0014).
+# Nothing is pushed.
+name: ci
+
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_IMAGE: node:22-alpine # same as the Dockerfile
+  TRIVY_IMAGE: aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+
+jobs:
+  lint:
+    name: lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: ESLint (errors fail, warnings are reported)
+        run: docker run --rm -v "$PWD:/app" -w /app "$NODE_IMAGE" sh -c 'npm ci && npm run lint'
+
+  image:
+    name: image build, smoke test and scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build (tsc and vite build run in the Dockerfile)
+        run: docker build -t vocabulary-app:ci .
+      - name: Smoke test
+        run: ./scripts/smoke-test.sh vocabulary-app:ci
+      - name: Trivy (fixable CRITICAL fails, HIGH reported)
+        run: |
+          docker save vocabulary-app:ci -o "$RUNNER_TEMP/image.tar"
+          scan() { docker run --rm -v "$RUNNER_TEMP:/in:ro" "$TRIVY_IMAGE" image --quiet --input /in/image.tar --ignore-unfixed "$@"; }
+          scan --severity HIGH --exit-code 0
+          scan --severity CRITICAL --exit-code 1

@@ -7,6 +7,13 @@ COPY package*.json ./
 RUN npm ci
 
 COPY . .
+
+# Public values: Vite embeds them in the JavaScript sent to the browser.
+# Never add a secret here. Override with --build-arg for another environment.
+ARG VITE_KEYCLOAK_URL=https://keycloak.nst.art.br
+ARG VITE_REALM=Vocabulary
+ARG VITE_CLIENT_ID=vocabulary-app
+ARG VITE_BASE_URL_API=https://api.vocabulary.nst.art.br
 RUN npm run build
 
 # Runtime
