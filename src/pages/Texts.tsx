@@ -3,6 +3,7 @@ import { useParams } from "react-router-dom"
 import { Languages, PencilLine, Sparkles, Trash2 } from "lucide-react"
 import { toast } from "react-toastify"
 import CreateItemModal from "../components/CreateItemModal"
+import FlagIcon from "../components/FlagIcon"
 import LoadingScreen from "../components/LoadingScreen"
 import TextCard from "../components/TextCard"
 import { createManualText, deleteText, generateText, getTextsByUser, updateText } from "../service/textApi"
@@ -17,6 +18,7 @@ const Texts = () => {
   const [topic, setTopic] = useState("")
   const [manualEnglish, setManualEnglish] = useState("")
   const [manualPortuguese, setManualPortuguese] = useState("")
+  const [manualSpanish, setManualSpanish] = useState("")
   const [editingTextId, setEditingTextId] = useState<string | null>(null)
   const [pendingDeleteText, setPendingDeleteText] = useState<TextEntry | null>(null)
   const [isLoading, setIsLoading] = useState(false)
@@ -55,6 +57,7 @@ const Texts = () => {
     setTopic("")
     setManualEnglish("")
     setManualPortuguese("")
+    setManualSpanish("")
     setEditingTextId(null)
     setPendingDeleteText(null)
     setModalType(null)
@@ -64,6 +67,7 @@ const Texts = () => {
     setEditingTextId(text.id)
     setManualEnglish(text.english)
     setManualPortuguese(text.portuguese)
+    setManualSpanish(text.spanish ?? "")
     setModalType("edit")
   }
 
@@ -122,6 +126,7 @@ const Texts = () => {
         userId,
         english: manualEnglish.trim(),
         portuguese: manualPortuguese.trim(),
+        spanish: manualSpanish.trim(),
       })
 
       toast.success(response.detail ?? "Texto criado com sucesso.")
@@ -155,6 +160,7 @@ const Texts = () => {
         userId,
         english: manualEnglish.trim(),
         portuguese: manualPortuguese.trim(),
+        spanish: manualSpanish.trim(),
       })
 
       toast.success(response.detail ?? "Texto atualizado com sucesso.")
@@ -317,6 +323,18 @@ const Texts = () => {
               placeholder="Escreva aqui a traducao completa em portugues."
             />
           </div>
+          <div className="space-y-2">
+            <label className="flex items-center gap-2 text-sm font-medium text-slate-700" htmlFor="manual-spanish-input">
+              <FlagIcon language="es" /> Texto em espanhol (opcional)
+            </label>
+            <textarea
+              id="manual-spanish-input"
+              value={manualSpanish}
+              onChange={(event) => setManualSpanish(event.target.value)}
+              className="min-h-36 w-full rounded-xl border border-slate-200 px-4 py-3 outline-none transition focus:border-blue-500"
+              placeholder="Escribe aquí el texto en español."
+            />
+          </div>
         </div>
       </CreateItemModal>
 
@@ -352,6 +370,18 @@ const Texts = () => {
               onChange={(event) => setManualPortuguese(event.target.value)}
               className="min-h-36 w-full rounded-xl border border-slate-200 px-4 py-3 outline-none transition focus:border-blue-500"
               placeholder="Escreva aqui a traducao completa em portugues."
+            />
+          </div>
+          <div className="space-y-2">
+            <label className="flex items-center gap-2 text-sm font-medium text-slate-700" htmlFor="edit-spanish-input">
+              <FlagIcon language="es" /> Texto em espanhol (opcional)
+            </label>
+            <textarea
+              id="edit-spanish-input"
+              value={manualSpanish}
+              onChange={(event) => setManualSpanish(event.target.value)}
+              className="min-h-36 w-full rounded-xl border border-slate-200 px-4 py-3 outline-none transition focus:border-blue-500"
+              placeholder="Escribe aquí el texto en español."
             />
           </div>
         </div>
