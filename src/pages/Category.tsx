@@ -3,6 +3,7 @@ import { toast } from "react-toastify"
 import { useParams } from "react-router-dom"
 import CardFlip from "../components/CardFlip"
 import CreateItemModal from "../components/CreateItemModal"
+import FlagIcon from "../components/FlagIcon"
 import Grid from "../components/Grid"
 import LoadingScreen from "../components/LoadingScreen"
 import { getCategoriesByUser } from "../service/categoryApi"
@@ -18,15 +19,17 @@ import {
 } from "../service/wordApi"
 import type { Word } from "../types/word"
 
-type ModalType = "create" | "importJson" | "importFile" | null
+type ModalType = "create" | "edit" | "importJson" | "importFile" | null
 
 type ImportPayloadLike = {
   items?: WordImportItem[]
   english?: string
   portuguese?: string
+  spanish?: string
   sentences?: Array<{
     english: string
     portuguese: string
+    spanish?: string
   }>
 }
 
@@ -36,10 +39,12 @@ const IMPORT_JSON_EXAMPLE = `{
     {
       "english": "Notebook",
       "portuguese": "Caderno",
+      "spanish": "Cuaderno",
       "sentences": [
         {
           "english": "This notebook is blue.",
-          "portuguese": "Este caderno e azul."
+          "portuguese": "Este caderno é azul.",
+          "spanish": "Este cuaderno es azul."
         }
       ]
     }
@@ -81,6 +86,7 @@ const normalizeImportItems = (parsed: unknown): WordImportItem[] => {
         {
           english: candidate.english,
           portuguese: candidate.portuguese,
+          spanish: candidate.spanish,
           sentences: candidate.sentences,
         },
       ]
@@ -90,11 +96,52 @@ const normalizeImportItems = (parsed: unknown): WordImportItem[] => {
   throw new Error("JSON inválido. Envie um array de items, um objeto com items, ou um único item.")
 }
 
+type WordFieldsProps = {
+  english: string
+  spanish: string
+  onEnglishChange: (value: string) => void
+  onSpanishChange: (value: string) => void
+}
+
+/** English and the optional Spanish of a word; Portuguese and the phrases come from the API. */
+const WordFields = ({ english, spanish, onEnglishChange, onSpanishChange }: WordFieldsProps) => (
+  <div className="space-y-4">
+    <div>
+      <label className="flex items-center gap-2 text-sm font-medium text-gray-700 mb-2" htmlFor="word-english-input">
+        <FlagIcon language="en" /> Inglês
+      </label>
+      <input
+        id="word-english-input"
+        value={english}
+        onChange={(event) => onEnglishChange(event.target.value)}
+        className="border w-full p-2 rounded"
+        placeholder="Digite a palavra"
+      />
+    </div>
+    <div>
+      <label className="flex items-center gap-2 text-sm font-medium text-gray-700 mb-2" htmlFor="word-spanish-input">
+        <FlagIcon language="es" /> Espanhol (opcional)
+      </label>
+      <input
+        id="word-spanish-input"
+        value={spanish}
+        onChange={(event) => onSpanishChange(event.target.value)}
+        className="border w-full p-2 rounded"
+        placeholder="Por ejemplo: cuaderno"
+      />
+    </div>
+  </div>
+)
+
 const Category = () => {
   const { categoryId, userId } = useParams()
   const [words, setWords] = useState<Word[]>([])
   const [categoryTitle, setCategoryTitle] = useState("Categoria")
   const [newWord, setNewWord] = useState("")
+  const [newSpanish, setNewSpanish] = useState("")
+  const [editingWord, setEditingWord] = useState<Word | null>(null)
+  const [editEnglish, setEditEnglish] = useState("")
+  const [editSpanish, setEditSpanish] = useState("")
   const [modalType, setModalType] = useState<ModalType>(null)
   const [isLoading, setIsLoading] = useState(false)
   const [loadingMessage, setLoadingMessage] = useState("Estamos processando sua solicitação")
@@ -111,11 +158,13 @@ Rules:
   "items": [
     {
       "english": "Word in English",
-      "portuguese": "Translation in Portuguese",
+      "portuguese": "Translation in Brazilian Portuguese",
+      "spanish": "Translation in Spanish from Spain",
       "sentences": [
         {
           "english": "A simple sentence in English.",
-          "portuguese": "A traducao da frase em portugues."
+          "portuguese": "A tradução da frase em português.",
+          "spanish": "La traducción de la frase en español."
         }
       ]
     }
@@ -187,12 +236,14 @@ Rules:
       setModalType(null)
       const response = await createWord({
         english: newWord.trim(),
+        spanish: newSpanish.trim(),
         userId,
         categoryId,
       })
 
       toast.success(response.detail ?? "Palavra criada com sucesso.")
       setNewWord("")
+      setNewSpanish("")
       await fetchWords()
     } catch (error) {
       toast.error("Não foi possível criar a palavra.")
@@ -202,9 +253,28 @@ Rules:
     }
   }
 
-  const handleWordUpdated = async (wordId: string, english: string) => {
-    if (!userId || !categoryId) {
+  const openEditWord = (word: Word) => {
+    setEditingWord(word)
+    setEditEnglish(word.english)
+    setEditSpanish(word.spanish ?? "")
+    setModalType("edit")
+  }
+
+  const handleWordUpdated = async () => {
+    if (!userId || !categoryId || !editingWord) {
       toast.error("Categoria ou usuário inválido.")
+      return
+    }
+
+    const english = editEnglish.trim()
+    const spanish = editSpanish.trim()
+    if (!english) {
+      toast.warning("O campo inglês não pode ser vazio.")
+      return
+    }
+
+    setModalType(null)
+    if (english === editingWord.english && spanish === (editingWord.spanish ?? "")) {
       return
     }
 
@@ -213,8 +283,9 @@ Rules:
 
     try {
       const response = await updateWord({
-        wordId,
+        wordId: editingWord.id,
         english,
+        spanish,
         userId,
         categoryId,
       })
@@ -371,7 +442,7 @@ Rules:
             word={word}
             userId={userId ?? ""}
             categoryId={categoryId ?? ""}
-            onWordUpdated={handleWordUpdated}
+            onEdit={openEditWord}
             onWordDeleted={handleWordDeleted}
           />
         ))}
@@ -385,13 +456,34 @@ Rules:
 
       <CreateItemModal
         title="Nova Palavra"
-        placeholder="Digite a palavra"
-        value={newWord}
         isOpen={modalType === "create"}
-        onChange={setNewWord}
         onConfirm={addNewWord}
         onClose={() => setModalType(null)}
-      />
+        isConfirmDisabled={!newWord.trim()}
+      >
+        <WordFields
+          english={newWord}
+          spanish={newSpanish}
+          onEnglishChange={setNewWord}
+          onSpanishChange={setNewSpanish}
+        />
+      </CreateItemModal>
+
+      <CreateItemModal
+        title="Editar Palavra"
+        isOpen={modalType === "edit"}
+        onConfirm={handleWordUpdated}
+        onClose={() => setModalType(null)}
+        confirmLabel="Salvar"
+        isConfirmDisabled={!editEnglish.trim()}
+      >
+        <WordFields
+          english={editEnglish}
+          spanish={editSpanish}
+          onEnglishChange={setEditEnglish}
+          onSpanishChange={setEditSpanish}
+        />
+      </CreateItemModal>
 
       <CreateItemModal
         title="Importar Palavras via JSON"

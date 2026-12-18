@@ -1,6 +1,16 @@
-import { Eye, EyeOff, Pencil, Trash2, Volume2 } from "lucide-react"
-import { useMemo, useState } from "react"
+import { Pencil, Trash2, Volume2 } from "lucide-react"
+import { useState } from "react"
+import { toast } from "react-toastify"
 import type { TextEntry } from "../types/text"
+import {
+  LANGUAGE_NAMES,
+  availableLanguages,
+  playInLanguage,
+  shownLanguage,
+  type LanguageTexts,
+  type StudyLanguage,
+} from "../utils/languages"
+import LanguageFlags from "./LanguageFlags"
 
 type TextCardProps = {
   text: TextEntry
@@ -25,19 +35,17 @@ const buildCardTitle = (englishText: string) => {
 }
 
 const TextCard = ({ text, onDelete, onEdit }: TextCardProps) => {
-  const [isTranslationVisible, setIsTranslationVisible] = useState(false)
-  const cardTitle = useMemo(() => buildCardTitle(text.english), [text.english])
+  // The language asked for; a text without it shows English, as in mobile.
+  const [wantedLanguage, setWantedLanguage] = useState<StudyLanguage>("en")
+  const texts: LanguageTexts = { en: text.english, es: text.spanish, pt: text.portuguese }
+  const language = shownLanguage(texts, wantedLanguage)
+  const shownText = texts[language] ?? text.english
+  const cardTitle = buildCardTitle(shownText)
+  const audioUrl = language === "en" ? text.audioUrl : language === "es" ? text.spanishAudioUrl : null
 
   const handlePlayAudio = async () => {
-    if (!text.audioUrl) {
-      return
-    }
-
-    try {
-      const audio = new Audio(text.audioUrl)
-      await audio.play()
-    } catch (error) {
-      console.error("Erro ao reproduzir audio do texto:", error)
+    if (!(await playInLanguage(audioUrl, shownText, language))) {
+      toast.warning("Áudio indisponível para este texto.")
     }
   }
 
@@ -46,7 +54,7 @@ const TextCard = ({ text, onDelete, onEdit }: TextCardProps) => {
       <div className="bg-linear-to-r from-slate-900 to-blue-800 px-5 py-4 text-white">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <p className="text-xs uppercase tracking-[0.22em] text-blue-100">English Text</p>
+            <p className="text-xs uppercase tracking-[0.22em] text-blue-100">{LANGUAGE_NAMES[language]}</p>
             <h3 className="mt-1 text-lg font-semibold leading-tight">{cardTitle}</h3>
           </div>
 
@@ -71,44 +79,19 @@ const TextCard = ({ text, onDelete, onEdit }: TextCardProps) => {
         </div>
       </div>
 
-      <div className="space-y-5 px-5 py-5">
-        <section className="space-y-2">
-          <div className="flex items-center justify-between gap-3">
-            <p className="text-sm font-semibold text-slate-700">Ingles</p>
-            <button
-              type="button"
-              onClick={handlePlayAudio}
-              disabled={!text.audioUrl}
-              className="inline-flex items-center gap-2 rounded-full border border-slate-200 px-3 py-1.5 text-sm font-medium text-slate-700 transition hover:border-blue-300 hover:text-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <Volume2 size={16} />
-              Audio
-            </button>
-          </div>
-          <p className="whitespace-pre-line leading-7 text-slate-900">{text.english}</p>
-        </section>
-
-        <section className="space-y-3 rounded-2xl bg-slate-50 p-4">
-          <div className="flex items-center justify-between gap-3">
-            <p className="text-sm font-semibold text-slate-700">Traducao</p>
-            <button
-              type="button"
-              onClick={() => setIsTranslationVisible((prev) => !prev)}
-              className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 transition hover:border-blue-300 hover:text-blue-700"
-            >
-              {isTranslationVisible ? <EyeOff size={16} /> : <Eye size={16} />}
-              {isTranslationVisible ? "Ocultar" : "Exibir"}
-            </button>
-          </div>
-
-          {isTranslationVisible ? (
-            <p className="whitespace-pre-line leading-7 text-slate-700">{text.portuguese}</p>
-          ) : (
-            <div className="rounded-xl border border-dashed border-slate-300 bg-white px-4 py-5 text-center text-sm text-slate-500">
-              Clique no olho para exibir a traducao em portugues.
-            </div>
-          )}
-        </section>
+      <div className="space-y-4 px-5 py-5">
+        <div className="flex items-center justify-between gap-3">
+          <LanguageFlags value={language} available={availableLanguages(texts)} onChange={setWantedLanguage} />
+          <button
+            type="button"
+            onClick={handlePlayAudio}
+            className="inline-flex items-center gap-2 rounded-full border border-slate-200 px-3 py-1.5 text-sm font-medium text-slate-700 transition hover:border-blue-300 hover:text-blue-700"
+          >
+            <Volume2 size={16} />
+            Ouvir
+          </button>
+        </div>
+        <p className="whitespace-pre-line leading-7 text-slate-900">{shownText}</p>
       </div>
     </article>
   )
