@@ -1,15 +1,16 @@
 import { useEffect, useMemo, useState } from "react"
 import { useParams } from "react-router-dom"
-import { Languages, PencilLine, Sparkles, Trash2 } from "lucide-react"
+import { Bot, Copy, ExternalLink, Languages, PencilLine, Sparkles, Trash2 } from "lucide-react"
 import { toast } from "react-toastify"
 import CreateItemModal from "../components/CreateItemModal"
 import FlagIcon from "../components/FlagIcon"
+import { TEXT_STYLES, buildTextRequest, chatGptUrl, parseOwnAiText, pickStyle, type TextStyle } from "../utils/ownAi"
 import LoadingScreen from "../components/LoadingScreen"
 import TextCard from "../components/TextCard"
 import { createManualText, deleteText, generateText, getTextsByUser, updateText } from "../service/textApi"
 import type { TextEntry } from "../types/text"
 
-type ModalType = "generate" | "manual" | "edit" | "delete" | null
+type ModalType = "generate" | "ownAi" | "manual" | "edit" | "delete" | null
 
 const Texts = () => {
   const { userId } = useParams()
@@ -19,6 +20,11 @@ const Texts = () => {
   const [manualEnglish, setManualEnglish] = useState("")
   const [manualPortuguese, setManualPortuguese] = useState("")
   const [manualSpanish, setManualSpanish] = useState("")
+  // The user's own AI (my-vocabulary#5): its answer fills the manual form to review.
+  const [ownTheme, setOwnTheme] = useState("")
+  const [ownContext, setOwnContext] = useState("")
+  const [ownStyle, setOwnStyle] = useState<TextStyle>(() => pickStyle())
+  const [ownAnswer, setOwnAnswer] = useState("")
   const [editingTextId, setEditingTextId] = useState<string | null>(null)
   const [pendingDeleteText, setPendingDeleteText] = useState<TextEntry | null>(null)
   const [isLoading, setIsLoading] = useState(false)
@@ -58,9 +64,42 @@ const Texts = () => {
     setManualEnglish("")
     setManualPortuguese("")
     setManualSpanish("")
+    setOwnTheme("")
+    setOwnContext("")
+    setOwnAnswer("")
+    setOwnStyle(pickStyle())
     setEditingTextId(null)
     setPendingDeleteText(null)
     setModalType(null)
+  }
+
+  const ownRequest = buildTextRequest({
+    theme: ownTheme,
+    style: ownStyle,
+    context: ownContext,
+    existing: texts.map((text) => text.english),
+  })
+
+  const copyOwnRequest = async () => {
+    try {
+      await navigator.clipboard.writeText(ownRequest)
+      toast.success("Pedido copiado. Cole na sua IA.")
+    } catch {
+      toast.error("Nao foi possivel copiar o pedido.")
+    }
+  }
+
+  const readOwnAnswer = () => {
+    try {
+      const text = parseOwnAiText(ownAnswer)
+      setManualEnglish(text.en)
+      setManualPortuguese(text.pt)
+      setManualSpanish(text.es)
+      setModalType("manual")
+      toast.success("Resposta lida. Revise antes de salvar.")
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Nao foi possivel ler a resposta.")
+    }
   }
 
   const openEditModal = (text: TextEntry) => {
@@ -229,6 +268,18 @@ const Texts = () => {
 
             <button
               type="button"
+              onClick={() => setModalType("ownAi")}
+              className="flex items-center justify-between rounded-2xl border border-white/20 bg-white/10 px-4 py-3 text-left text-white transition hover:bg-white/15"
+            >
+              <span>
+                <span className="block text-sm font-semibold">Criar com sua IA</span>
+                <span className="block text-xs text-blue-100">Pergunte ao ChatGPT e cole a resposta</span>
+              </span>
+              <Bot size={18} />
+            </button>
+
+            <button
+              type="button"
               onClick={() => setModalType("manual")}
               className="flex items-center justify-between rounded-2xl border border-white/20 bg-white/10 px-4 py-3 text-left text-white transition hover:bg-white/15"
             >
@@ -285,6 +336,85 @@ const Texts = () => {
           </div>
           <p className="rounded-2xl bg-slate-50 px-4 py-3 text-sm leading-6 text-slate-600">
             A IA vai gerar um texto curto em ingles, a traducao completa em portugues e o audio em ingles.
+          </p>
+        </div>
+      </CreateItemModal>
+
+      <CreateItemModal
+        title="Criar texto com sua IA"
+        isOpen={modalType === "ownAi"}
+        onClose={resetModalState}
+        onConfirm={readOwnAnswer}
+        confirmLabel="Ler resposta"
+        isConfirmDisabled={!ownAnswer.trim()}
+      >
+        <div className="space-y-4">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block space-y-2">
+              <span className="block text-sm font-medium text-slate-700">Tema</span>
+              <input
+                value={ownTheme}
+                onChange={(event) => setOwnTheme(event.target.value)}
+                className="w-full rounded-xl border border-slate-200 px-4 py-3 outline-none transition focus:border-blue-500"
+                placeholder="Ex.: Daily routine, travel, work"
+              />
+            </label>
+            <label className="block space-y-2">
+              <span className="block text-sm font-medium text-slate-700">Tipo de texto</span>
+              <select
+                value={ownStyle}
+                onChange={(event) => setOwnStyle(event.target.value as TextStyle)}
+                className="w-full rounded-xl border border-slate-200 px-4 py-3 outline-none transition focus:border-blue-500"
+              >
+                {TEXT_STYLES.map((style) => (
+                  <option key={style} value={style}>
+                    {style}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <label className="block space-y-2">
+            <span className="block text-sm font-medium text-slate-700">Palavra ou frase para usar (opcional)</span>
+            <input
+              value={ownContext}
+              onChange={(event) => setOwnContext(event.target.value)}
+              className="w-full rounded-xl border border-slate-200 px-4 py-3 outline-none transition focus:border-blue-500"
+              placeholder="Ex.: umbrella"
+            />
+          </label>
+          <div className="flex flex-wrap gap-2">
+            <a
+              href={ownTheme.trim() ? chatGptUrl(ownRequest) : undefined}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-disabled={!ownTheme.trim()}
+              className={`inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2 text-sm text-white ${
+                ownTheme.trim() ? "hover:bg-slate-700" : "pointer-events-none opacity-50"
+              }`}
+            >
+              <ExternalLink size={16} /> Abrir no ChatGPT
+            </a>
+            <button
+              type="button"
+              onClick={() => void copyOwnRequest()}
+              disabled={!ownTheme.trim()}
+              className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-4 py-2 text-sm text-slate-700 disabled:opacity-50"
+            >
+              <Copy size={16} /> Copiar pedido (outra IA)
+            </button>
+          </div>
+          <label className="block space-y-2">
+            <span className="block text-sm font-medium text-slate-700">Resposta da IA</span>
+            <textarea
+              value={ownAnswer}
+              onChange={(event) => setOwnAnswer(event.target.value)}
+              className="min-h-32 w-full rounded-xl border border-slate-200 px-4 py-3 font-mono text-xs outline-none transition focus:border-blue-500"
+              placeholder="Cole aqui a resposta inteira da IA."
+            />
+          </label>
+          <p className="rounded-2xl bg-slate-50 px-4 py-3 text-sm leading-6 text-slate-600">
+            A resposta preenche o texto em inglês, português e espanhol para você revisar antes de salvar.
           </p>
         </div>
       </CreateItemModal>

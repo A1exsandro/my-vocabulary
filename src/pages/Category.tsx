@@ -4,6 +4,7 @@ import { useParams } from "react-router-dom"
 import CardFlip from "../components/CardFlip"
 import CreateItemModal from "../components/CreateItemModal"
 import FlagIcon from "../components/FlagIcon"
+import NewWordModal, { type NewWordSubmit } from "../components/NewWordModal"
 import Grid from "../components/Grid"
 import LoadingScreen from "../components/LoadingScreen"
 import { getCategoriesByUser } from "../service/categoryApi"
@@ -137,8 +138,6 @@ const Category = () => {
   const { categoryId, userId } = useParams()
   const [words, setWords] = useState<Word[]>([])
   const [categoryTitle, setCategoryTitle] = useState("Categoria")
-  const [newWord, setNewWord] = useState("")
-  const [newSpanish, setNewSpanish] = useState("")
   const [editingWord, setEditingWord] = useState<Word | null>(null)
   const [editEnglish, setEditEnglish] = useState("")
   const [editSpanish, setEditSpanish] = useState("")
@@ -218,8 +217,8 @@ Rules:
     void fetchCategoryTitle()
   }, [categoryId, userId])
 
-  const addNewWord = async () => {
-    if (!newWord.trim()) {
+  const addNewWord = async (word: NewWordSubmit) => {
+    if (!word.english) {
       toast.warning("O campo não pode ser vazio.")
       return
     }
@@ -229,21 +228,14 @@ Rules:
       return
     }
 
-    setLoadingMessage("Estamos criando sua nova palavra")
+    setLoadingMessage(word.portuguese ? "Estamos salvando sua nova palavra" : "Estamos criando sua nova palavra")
     setIsLoading(true)
 
     try {
       setModalType(null)
-      const response = await createWord({
-        english: newWord.trim(),
-        spanish: newSpanish.trim(),
-        userId,
-        categoryId,
-      })
+      const response = await createWord({ ...word, userId, categoryId })
 
       toast.success(response.detail ?? "Palavra criada com sucesso.")
-      setNewWord("")
-      setNewSpanish("")
       await fetchWords()
     } catch (error) {
       toast.error("Não foi possível criar a palavra.")
@@ -454,20 +446,11 @@ Rules:
         </div>
       )}
 
-      <CreateItemModal
-        title="Nova Palavra"
+      <NewWordModal
         isOpen={modalType === "create"}
-        onConfirm={addNewWord}
         onClose={() => setModalType(null)}
-        isConfirmDisabled={!newWord.trim()}
-      >
-        <WordFields
-          english={newWord}
-          spanish={newSpanish}
-          onEnglishChange={setNewWord}
-          onSpanishChange={setNewSpanish}
-        />
-      </CreateItemModal>
+        onSubmit={(word) => void addNewWord(word)}
+      />
 
       <CreateItemModal
         title="Editar Palavra"
