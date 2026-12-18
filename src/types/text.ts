@@ -3,5 +3,7 @@ export interface TextEntry {
   userId: string
   english: string
   portuguese: string
+  spanish?: string | null
   audioUrl?: string | null
+  spanishAudioUrl?: string | null
 }

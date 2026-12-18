@@ -6,11 +6,13 @@ export type ImportMode = "skip" | "update" | "error"
 export type PhraseImportItem = {
   english: string
   portuguese: string
+  spanish?: string
 }
 
 export type WordImportItem = {
   english: string
   portuguese: string
+  spanish?: string
   sentences?: PhraseImportItem[]
 }
 
@@ -21,6 +23,7 @@ type GetWordsPayload = {
 
 type CreateWordPayload = {
   english: string
+  spanish?: string
   userId: string
   categoryId: string
 }
@@ -28,6 +31,8 @@ type CreateWordPayload = {
 type UpdateWordPayload = {
   wordId: string
   english: string
+  /** Sent as typed: blank clears the Spanish (vocabulary-api#8). */
+  spanish: string
   userId: string
   categoryId: string
 }
@@ -81,9 +86,10 @@ export const getWordsByCategory = async ({ userId, categoryId }: GetWordsPayload
   return response.data
 }
 
-export const createWord = async ({ english, userId, categoryId }: CreateWordPayload) => {
+export const createWord = async ({ english, spanish, userId, categoryId }: CreateWordPayload) => {
   const response = await apiClient.post<WordMutationResponse>("/api/vocabulary/word", {
     english,
+    spanish: spanish || undefined,
     user_id: userId,
     category_id: categoryId,
   })
@@ -91,9 +97,10 @@ export const createWord = async ({ english, userId, categoryId }: CreateWordPayl
   return response.data
 }
 
-export const updateWord = async ({ wordId, english, userId, categoryId }: UpdateWordPayload) => {
+export const updateWord = async ({ wordId, english, spanish, userId, categoryId }: UpdateWordPayload) => {
   const response = await apiClient.put<WordMutationResponse>(`/api/vocabulary/word/${wordId}`, {
     english,
+    spanish,
     user_id: userId,
     category_id: categoryId,
   })
