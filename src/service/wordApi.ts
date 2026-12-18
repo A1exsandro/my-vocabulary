@@ -21,9 +21,21 @@ type GetWordsPayload = {
   categoryId: string
 }
 
-type CreateWordPayload = {
+export type WordPhraseInput = {
+  english: string
+  portuguese: string
+  spanish: string
+}
+
+export type CreateWordPayload = {
   english: string
   spanish?: string
+  /**
+   * With the Portuguese, the API saves the word and phrases as sent and does
+   * not call its AI (vocabulary-api#29): the user's own AI or a manual word.
+   */
+  portuguese?: string
+  phrases?: WordPhraseInput[]
   userId: string
   categoryId: string
 }
@@ -86,10 +98,12 @@ export const getWordsByCategory = async ({ userId, categoryId }: GetWordsPayload
   return response.data
 }
 
-export const createWord = async ({ english, spanish, userId, categoryId }: CreateWordPayload) => {
+export const createWord = async ({ english, spanish, portuguese, phrases, userId, categoryId }: CreateWordPayload) => {
   const response = await apiClient.post<WordMutationResponse>("/api/vocabulary/word", {
     english,
     spanish: spanish || undefined,
+    portuguese: portuguese || undefined,
+    phrases: portuguese ? phrases : undefined,
     user_id: userId,
     category_id: categoryId,
   })
